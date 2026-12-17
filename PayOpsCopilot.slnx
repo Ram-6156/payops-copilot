@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PayOps.Api/PayOps.Api.csproj" />
+    <Project Path="src/PayOps.Domain/PayOps.Domain.csproj" />
+    <Project Path="src/PayOps.Infrastructure/PayOps.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PayOps.Tests/PayOps.Tests.csproj" />
+  </Folder>
+</Solution>

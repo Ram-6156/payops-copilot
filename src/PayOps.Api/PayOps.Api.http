@@ -1,0 +1,35 @@
+﻿@base = http://localhost:5161/api
+
+### Merchants
+GET {{base}}/merchants
+
+### Create a payment (send it twice: same id comes back)
+POST {{base}}/payments
+Content-Type: application/json
+Idempotency-Key: demo-001
+
+{ "merchantId": 1, "amount": 1499.00, "provider": "Razorpay" }
+
+### Failed Razorpay payments
+GET {{base}}/payments?status=Failed&provider=Razorpay&take=20
+
+### Payout to Kirana Mart (fails: INVALID_ACCOUNT)
+POST {{base}}/payouts
+Content-Type: application/json
+Idempotency-Key: demo-payout-001
+
+{ "merchantId": 3, "amount": 1000 }
+
+### Refund (use a Succeeded transaction id)
+POST {{base}}/refunds
+Content-Type: application/json
+Idempotency-Key: demo-refund-001
+
+{ "transactionId": "00000000-0000-0000-0000-000000000000", "amount": 100 }
+
+### Forged webhook (401)
+POST {{base}}/callbacks/Razorpay
+Content-Type: application/json
+X-Signature: not-a-real-signature
+
+{ "event": "payment.captured", "reference": "pay_123" }

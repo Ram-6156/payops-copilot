@@ -1,0 +1,19 @@
+﻿# Local development only. The credentials match appsettings.Development.json.
+services:
+  postgres:
+    image: pgvector/pgvector:pg17   # pgvector is used in Part 2 for runbook search
+    environment:
+      POSTGRES_DB: payops
+      POSTGRES_USER: payops
+      POSTGRES_PASSWORD: payops_dev
+    ports:
+      - "5433:5432"
+    volumes:
+      - payops-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payops -d payops"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  payops-data:
