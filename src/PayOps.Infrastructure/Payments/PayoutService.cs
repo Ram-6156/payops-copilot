@@ -5,6 +5,10 @@ using PayOps.Infrastructure.Gateway;
 
 namespace PayOps.Infrastructure.Payments;
 
+/// <summary>
+/// Sends money to merchants' bank accounts through Hangfire jobs. The balance is reserved before the gateway call and
+/// returned if it fails. Every job is safe to run twice. GATEWAY_TIMEOUT is retried up to <see cref="MaxAttempts"/> times.
+/// </summary>
 public class PayoutService(PayOpsDbContext db, MockGateway gateway, IBackgroundJobClient jobs)
 {
     public const int MaxAttempts = 3;
@@ -83,13 +87,17 @@ public class PayoutService(PayOpsDbContext db, MockGateway gateway, IBackgroundJ
             .Where(p => p.Status == PayoutStatus.Failed && p.ErrorCode == ErrorCodes.GatewayTimeout && p.Attempts < MaxAttempts)
             .Select(p => p.Id).Take(500).ToListAsync();
 
-        foreach (var id in ids)
-        {
-            var requeued = await db.Payouts
-                .Where(p => p.Id == id && p.Status == PayoutStatus.Failed)
-                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PayoutStatus.Queued).SetProperty(p => p.ErrorCode, (string?)null));
-            if (requeued == 1) jobs.Enqueue<PayoutService>(s => s.ProcessAsync(id));
-        }
+        foreach (var id in ids) await RequeueAsync(id);
+    }
+
+    /// <summary>Moves a Failed payout back to Queued and schedules it. False if it was not Failed.</summary>
+    public async Task<bool> RequeueAsync(Guid payoutId)
+    {
+        var requeued = await db.Payouts
+            .Where(p => p.Id == payoutId && p.Status == PayoutStatus.Failed)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PayoutStatus.Queued).SetProperty(p => p.ErrorCode, (string?)null));
+        if (requeued == 1) jobs.Enqueue<PayoutService>(s => s.ProcessAsync(payoutId));
+        return requeued == 1;
     }
 
     private Task<int> Finish(Guid id, PayoutStatus status, string? error) =>

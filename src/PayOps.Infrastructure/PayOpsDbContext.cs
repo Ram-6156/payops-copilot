@@ -3,6 +3,10 @@ using PayOps.Domain;
 
 namespace PayOps.Infrastructure;
 
+/// <summary>
+/// The one database: Postgres in the app, SQLite in tests, so the model avoids provider-specific types.
+/// The pgvector runbook table lives outside this model (raw SQL in the AddCopilot migration).
+/// </summary>
 public class PayOpsDbContext(DbContextOptions<PayOpsDbContext> options) : DbContext(options)
 {
     public DbSet<Merchant> Merchants => Set<Merchant>();
@@ -10,6 +14,9 @@ public class PayOpsDbContext(DbContextOptions<PayOpsDbContext> options) : DbCont
     public DbSet<Payout> Payouts => Set<Payout>();
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<CallbackLog> CallbackLogs => Set<CallbackLog>();
+    public DbSet<ActionProposal> ActionProposals => Set<ActionProposal>();
+    public DbSet<CopilotQueryLog> CopilotQueryLogs => Set<CopilotQueryLog>();
+    public DbSet<TriageReport> TriageReports => Set<TriageReport>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -18,6 +25,7 @@ public class PayOpsDbContext(DbContextOptions<PayOpsDbContext> options) : DbCont
         b.Properties<TransactionStatus>().HaveConversion<string>().HaveMaxLength(16);
         b.Properties<PayoutStatus>().HaveConversion<string>().HaveMaxLength(16);
         b.Properties<RefundStatus>().HaveConversion<string>().HaveMaxLength(16);
+        b.Properties<ProposalStatus>().HaveConversion<string>().HaveMaxLength(16);
         b.Properties<decimal>().HavePrecision(18, 2);
     }
 
@@ -64,5 +72,23 @@ public class PayOpsDbContext(DbContextOptions<PayOpsDbContext> options) : DbCont
             e.HasIndex(x => new { x.ReferenceId, x.EventType });
             e.HasIndex(x => x.ReceivedAt);
         });
+
+        b.Entity<ActionProposal>(e =>
+        {
+            e.Property(x => x.ActionType).HasMaxLength(32);
+            e.Property(x => x.Reason).HasMaxLength(1000);
+            e.Property(x => x.DecidedBy).HasMaxLength(100);
+            e.HasIndex(x => x.Status);
+        });
+
+        b.Entity<CopilotQueryLog>(e =>
+        {
+            e.Property(x => x.Question).HasMaxLength(2000);
+            e.Property(x => x.ToolsCalled).HasMaxLength(500);
+            e.Property(x => x.Model).HasMaxLength(100);
+            e.HasIndex(x => x.CreatedAt);
+        });
+
+        b.Entity<TriageReport>(e => e.HasIndex(x => x.CreatedAt));
     }
 }

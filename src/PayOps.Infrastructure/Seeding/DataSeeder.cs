@@ -14,6 +14,8 @@ public record SeedSummary(int Merchants, int Transactions, int Payouts, int Refu
 /// </summary>
 public static class DataSeeder
 {
+    #region Incident ground truth (tests and docs/seeded-incidents.md rely on these)
+
     public const string BrokenIfscMerchant = "Kirana Mart";
     public const string LowBalanceMerchant = "Urban Threads";
 
@@ -32,6 +34,14 @@ public static class DataSeeder
         "Coastal Catch Seafood", "Zen Yoga Studio", "Campus Stationers", "Velvet Home Decor", "QuickFix Pharmacy"
     ];
 
+    #endregion
+
+    #region Entry point
+
+    /// <summary>
+    /// Seeds an empty database. Returns null and changes nothing if any merchant already exists.
+    /// <paramref name="today"/> anchors the incident windows (default: today's midnight UTC).
+    /// </summary>
     public static async Task<SeedSummary?> SeedAsync(PayOpsDbContext db, int transactionCount = 50_000, int seed = 42, DateTime? today = null)
     {
         if (await db.Merchants.AnyAsync()) return null;
@@ -64,6 +74,10 @@ public static class DataSeeder
 
         return new SeedSummary(merchants.Count, txns.Count, payouts.Count, refunds.Count, callbacks.Count);
     }
+
+    #endregion
+
+    #region Row builders
 
     private static List<Transaction> BuildTransactions(Random rng, MockGateway gateway, List<Merchant> merchants, int count, DateTime day0)
     {
@@ -168,6 +182,11 @@ public static class DataSeeder
         return refunds;
     }
 
+    #endregion
+
+    #region Helpers
+
+    /// <summary>Inserts in chunks and clears the change tracker between them, so 50k rows don't pile up in memory.</summary>
     private static async Task InsertInBatches<T>(PayOpsDbContext db, List<T> rows) where T : class
     {
         foreach (var chunk in rows.Chunk(5_000))
@@ -188,10 +207,13 @@ public static class DataSeeder
     private static DateTime RandomIn(Random rng, (DateTime From, DateTime To) w) => w.From.AddSeconds(rng.NextDouble() * (w.To - w.From).TotalSeconds);
     private static bool In(DateTime at, (DateTime From, DateTime To) w) => at >= w.From && at < w.To;
 
+    /// <summary>A GUID from the seeded random generator, so the same seed always produces the same ids.</summary>
     private static Guid NewGuid(Random rng)
     {
         Span<byte> b = stackalloc byte[16];
         rng.NextBytes(b);
         return new Guid(b);
     }
+
+    #endregion
 }

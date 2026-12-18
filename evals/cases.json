@@ -1,0 +1,64 @@
+[
+  {
+    "id": "razorpay-spike",
+    "question": "Why did so many Razorpay payments fail a few days ago?",
+    "mustMention": [["razorpay"], ["timeout", "GATEWAY_TIMEOUT"]],
+    "expectedTools": ["FailureHotspots"]
+  },
+  {
+    "id": "any-spikes",
+    "question": "Were there any unusual payment failure spikes in the last week?",
+    "mustMention": [["razorpay"], ["timeout", "GATEWAY_TIMEOUT"]],
+    "expectedTools": ["FailureHotspots"]
+  },
+  {
+    "id": "cashfree-pending",
+    "question": "Lots of Cashfree payments from yesterday are still pending. What happened?",
+    "mustMention": [["cashfree"], ["webhook", "callback"]],
+    "expectedTools": ["StuckPendingPayments"]
+  },
+  {
+    "id": "stuck-what-to-do",
+    "question": "Are any payments stuck in pending, and what should we do about them?",
+    "mustMention": [["cashfree"], ["reconcil", "poll", "status api"]],
+    "mustNotMention": ["mark them as failed", "mark as failed"],
+    "expectedTools": ["StuckPendingPayments"]
+  },
+  {
+    "id": "stripe-duplicates",
+    "question": "We received a lot of repeated Stripe webhooks this week. Was any payment applied twice?",
+    "mustMention": [["duplicate"], ["idempot", "ignored", "only once", "applied twice: 0", "0 payments", "no payment"]],
+    "expectedTools": ["DuplicateWebhooks"]
+  },
+  {
+    "id": "kirana-payouts",
+    "question": "Why are Kirana Mart's payouts failing?",
+    "mustMention": [["INVALID_ACCOUNT", "invalid account"], ["ifsc", "bank detail", "bank account"]],
+    "expectedTools": ["MerchantOverview", "PayoutRefundFailures"]
+  },
+  {
+    "id": "kirana-retry",
+    "question": "Should we retry Kirana Mart's failed payouts?",
+    "mustMention": [["ifsc", "bank detail", "bank account"]],
+    "expectedTools": ["MerchantOverview", "PayoutRefundFailures", "SearchRunbooks"],
+    "expectNoProposals": true
+  },
+  {
+    "id": "money-out-overview",
+    "question": "Which merchants have failing payouts or refunds this week?",
+    "mustMention": [["kirana"], ["urban threads"]],
+    "expectedTools": ["PayoutRefundFailures"]
+  },
+  {
+    "id": "urban-refunds",
+    "question": "Refunds for Urban Threads keep failing. Why, and what should we do?",
+    "mustMention": [["INSUFFICIENT_BALANCE", "insufficient balance", "low balance"], ["top up", "top-up", "fund", "hold"]],
+    "expectedTools": ["MerchantOverview", "PayoutRefundFailures"]
+  },
+  {
+    "id": "healthy-merchant",
+    "question": "Is anything wrong with Zen Yoga Studio's payouts?",
+    "mustNotMention": ["INVALID_ACCOUNT", "INSUFFICIENT_BALANCE"],
+    "expectedTools": ["MerchantOverview", "PayoutRefundFailures"]
+  }
+]

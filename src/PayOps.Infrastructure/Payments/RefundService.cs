@@ -3,6 +3,10 @@ using PayOps.Domain;
 
 namespace PayOps.Infrastructure.Payments;
 
+/// <summary>
+/// Refunds part or all of a succeeded payment from the merchant's balance. Bad input throws <see cref="AppException"/>;
+/// a refund the balance cannot cover is saved as Failed (INSUFFICIENT_BALANCE), so it can be seen and retried later.
+/// </summary>
 public class RefundService(PayOpsDbContext db)
 {
     public async Task<Refund> CreateAsync(Guid transactionId, decimal amount, string idempotencyKey)

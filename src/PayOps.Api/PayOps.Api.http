@@ -33,3 +33,26 @@ Content-Type: application/json
 X-Signature: not-a-real-signature
 
 { "event": "payment.captured", "reference": "pay_123" }
+
+### --- Copilot (Part 2) ---
+
+### Ask the copilot
+POST {{base}}/copilot/ask
+Content-Type: application/json
+
+{ "question": "Why are Kirana Mart's payouts failing?" }
+
+### Proposals waiting for a human
+GET {{base}}/copilot/proposals?status=PendingApproval
+
+### Approve one (paste an id from the list above)
+POST {{base}}/copilot/proposals/00000000-0000-0000-0000-000000000000/approve
+Content-Type: application/json
+
+{ "decidedBy": "your-name" }
+
+### Run triage now over the last 4 days (the hourly job uses 1 hour)
+POST {{base}}/copilot/triage?hoursBack=96
+
+### Recent triage reports
+GET {{base}}/copilot/triage

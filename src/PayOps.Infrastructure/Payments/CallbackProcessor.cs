@@ -4,8 +4,10 @@ using PayOps.Infrastructure.Gateway;
 
 namespace PayOps.Infrastructure.Payments;
 
-public enum CallbackResult { Processed, Duplicate, InvalidSignature, BadPayload, UnknownReference }
-
+/// <summary>
+/// Handles a gateway webhook: verifies its HMAC signature, logs it (even when rejected), and moves the payment out of
+/// Pending at most once, so duplicate or concurrent deliveries are harmless.
+/// </summary>
 public class CallbackProcessor(PayOpsDbContext db, GatewayOptions options)
 {
     public async Task<CallbackResult> HandleAsync(Provider provider, string payload, string? signature)
@@ -45,24 +47,5 @@ public class CallbackProcessor(PayOpsDbContext db, GatewayOptions options)
         return await db.Transactions.AnyAsync(t => t.GatewayReference == reference && t.Provider == provider)
             ? CallbackResult.Duplicate
             : CallbackResult.UnknownReference;
-    }
-}
-
-/// <summary>Plays the gateway's side: sends the signed webhook, sometimes twice, sometimes never.</summary>
-public class CallbackSimulator(PayOpsDbContext db, MockGateway gateway, GatewayOptions options, CallbackProcessor processor)
-{
-    public async Task DeliverAsync(Guid transactionId)
-    {
-        var txn = await db.Transactions.AsNoTracking().FirstOrDefaultAsync(t => t.Id == transactionId);
-        if (txn is null || txn.Status != TransactionStatus.Pending) return;
-        if (gateway.Roll() < options.DroppedCallbackRate) return;
-
-        var error = gateway.DecidePaymentOutcome();
-        var payload = new CallbackPayload(error is null ? CallbackPayload.Captured : CallbackPayload.Failed, txn.GatewayReference, error).ToJson();
-        var signature = CallbackSigner.Sign(options.CallbackSecret, payload);
-
-        // shortcut: calls the processor in-process instead of POSTing to /api/callbacks; use HttpClient if the gateway moves out of process.
-        await processor.HandleAsync(txn.Provider, payload, signature);
-        if (gateway.Roll() < options.DuplicateCallbackRate) await processor.HandleAsync(txn.Provider, payload, signature);
     }
 }

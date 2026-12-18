@@ -8,7 +8,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
@@ -21,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PayOps.Infrastructure\PayOps.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\PayOps.Copilot\PayOps.Copilot.csproj" />
+    <ProjectReference Include="..\..\evals\PayOps.Evals\PayOps.Evals.csproj" />
   </ItemGroup>
 
 </Project>

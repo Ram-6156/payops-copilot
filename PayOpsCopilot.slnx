@@ -1,8 +1,13 @@
 <Solution>
+  <Folder Name="/evals/">
+    <Project Path="evals/PayOps.Evals/PayOps.Evals.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/PayOps.Api/PayOps.Api.csproj" />
+    <Project Path="src/PayOps.Copilot/PayOps.Copilot.csproj" />
     <Project Path="src/PayOps.Domain/PayOps.Domain.csproj" />
     <Project Path="src/PayOps.Infrastructure/PayOps.Infrastructure.csproj" />
+    <Project Path="src/PayOps.McpServer/PayOps.McpServer.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PayOps.Tests/PayOps.Tests.csproj" />

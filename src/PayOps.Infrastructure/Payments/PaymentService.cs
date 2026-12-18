@@ -5,12 +5,10 @@ using PayOps.Infrastructure.Gateway;
 
 namespace PayOps.Infrastructure.Payments;
 
-/// <summary>A request the caller got wrong; the API maps StatusCode to the HTTP response.</summary>
-public class AppException(int statusCode, string message) : Exception(message)
-{
-    public int StatusCode { get; } = statusCode;
-}
-
+/// <summary>
+/// Creates pay-ins. Idempotent per merchant and Idempotency-Key: a repeat returns the original, a different body gets 409.
+/// The payment starts Pending; its result arrives later by webhook (see <see cref="CallbackProcessor"/>).
+/// </summary>
 public class PaymentService(PayOpsDbContext db, MockGateway gateway, IBackgroundJobClient jobs)
 {
     public async Task<Transaction> CreateAsync(int merchantId, decimal amount, Provider provider, string idempotencyKey)
@@ -51,18 +49,4 @@ public class PaymentService(PayOpsDbContext db, MockGateway gateway, IBackground
     private static Transaction SameRequestOrConflict(Transaction t, decimal amount, Provider provider) =>
         t.Amount == amount && t.Provider == provider ? t
         : throw new AppException(409, "Idempotency-Key was already used with a different request.");
-}
-
-internal static class Guard
-{
-    public static void Amount(decimal amount)
-    {
-        if (amount <= 0 || amount > 1_000_000) throw new AppException(400, "Amount must be between 0 and 1,000,000.");
-        if (decimal.Round(amount, 2) != amount) throw new AppException(400, "Amount can have at most 2 decimal places.");
-    }
-
-    public static void IdempotencyKey(string? key)
-    {
-        if (string.IsNullOrWhiteSpace(key) || key.Length > 64) throw new AppException(400, "Idempotency-Key header is required (max 64 chars).");
-    }
 }
