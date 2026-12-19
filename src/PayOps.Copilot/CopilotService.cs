@@ -55,7 +55,7 @@ public class CopilotService(
 
         Rules:
         - Always call at least one tool before answering. Get every fact from the tools.
-          Never invent ids, amounts, merchants, times or counts.
+          Never invent ids, amounts, merchants, times or counts. Never add up amounts yourself: only quote a total that a tool returned. All amounts are in Indian rupees (₹).
         - Take the recommended action from the runbook sections below. Cite their file names exactly as written in [brackets].
           Never cite a runbook that is not listed.
         - Every tool result explains its error codes in a "Meaning" field: use it to explain the root cause.

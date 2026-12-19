@@ -7,7 +7,7 @@ from real transaction data, webhook logs and runbooks. It can propose fixes, but
 
 ![Asking the copilot to retry timed-out payouts, then approving one and rejecting another](docs/demo.gif)
 
-*A real run on a local qwen3:8b. The wait for the model (about two minutes here) is cut.*
+*A real run on a local qwen3:8b. The wait for the model (about a minute and a half here) is cut.*
 
 | Part | What |
 |------|------|
@@ -52,29 +52,34 @@ Both models ran locally through Ollama on a laptop RTX 4050 (6 GB), on the same 
 
 | Model | Passed | Right tool | Median latency | Tokens per question (in / out) | Report |
 |---|---|---|---|---|---|
-| **qwen3:8b** | 10/10 | 10/10 | 69 s | 3,973 / 755 | [qwen3-8b.md](evals/results/qwen3-8b.md) |
-| llama3.1:8b | 10/10 | 10/10 | 8 s | 2,455 / 115 | [llama3.1-8b.md](evals/results/llama3.1-8b.md) |
+| **qwen3:8b** | 10/10 | 10/10 | 82 s | 3,700 / 685 | [qwen3-8b.md](evals/results/qwen3-8b.md) |
+| llama3.1:8b | 9/10 | 10/10 | 11 s | 2,507 / 112 | [llama3.1-8b.md](evals/results/llama3.1-8b.md) |
 
-qwen3 is about 9× slower because it reasons step by step before answering, which shows in its output tokens. It stays the
+qwen3 is about 7× slower because it reasons step by step before answering, which shows in its output tokens. It stays the
 default because its evidence is more detailed and it is the model the propose-and-approve flow was tested with. llama3.1 is the better pick for a quick demo.
 
+**The one llama3.1 missed.** Asked which payments are stuck, it gave the right cause and fix but never named Cashfree, which an on-call engineer needs.
+It named it in 5 of 5 repeats of the same question, so this is an occasional miss. The score shown is from the full run, not the best of several.
+
 **What 10/10 does not mean.** The score checks key facts, forbidden advice and tool choice, not every sentence. Reading the answers
-by hand still finds mistakes in both models: each suggested *payout* retries for failed *pay-ins*, and each sometimes cites the wrong runbook.
+by hand still finds mistakes in both models: each suggested *payout* retries for failed *pay-ins*, and each sometimes cites the wrong runbook, or one that doesn't exist.
 That is why the safety rules live in code: whatever the model writes, a non-retryable payout can't be proposed, and nothing runs without approval.
 
 **What the evals changed along the way.** The first runs of llama3.1 scored 3–4/10, and it invented runbook file names.
-Each fix was kept because it raised the score or made runs repeatable:
+Each fix was kept because it raised the score or made runs easier to compare:
 - retrieving runbook sections up front instead of waiting for the model to search;
 - a plain-English `Meaning` next to every error code in tool results;
 - per-provider totals, because the model counted rows instead of adding up payments;
-- temperature 0, so runs are repeatable.
+- temperature 0, so runs vary less (they still vary a little).
 
 **The scorer needed fixing too.** After a prompt change qwen3 dropped to 8/10. Both failures were correct answers marked wrong:
 "Do not mark as failed" matched the forbidden phrase "mark as failed", and "`paymentsAppliedTwice` = 0" was not an accepted wording.
 The scorer now ignores a forbidden phrase straight after a negation (with tests that plain bad advice still fails), that one case
 accepts two more wordings, and both models were re-run from scratch.
 
-llama3.1 went from 8/10 to 10/10 after tool and prompt changes, an Ollama update and a re-seed, so the gain can't be pinned on one of them.
+**The score missed a wrong total.** While recording the demo, qwen3 added up 8 payouts itself and was ₹128,948 too high. The tool now returns the total and the
+prompt forbids adding up amounts. No eval case covers this yet.
+
 With small local models and only 10 cases, treat the numbers as a regression check, not a benchmark.
 
 ## Part 1: the payment backend

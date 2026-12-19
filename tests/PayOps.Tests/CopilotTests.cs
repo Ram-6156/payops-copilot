@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
@@ -43,6 +44,7 @@ public sealed class CopilotToolTests(SeededDb seeded) : IClassFixture<SeededDb>
         Assert.Equal("Razorpay", spike.Provider);
         Assert.Equal(ErrorCodes.GatewayTimeout, spike.ErrorCode);
         Assert.Equal(DataSeeder.RazorpayTimeoutSpike(DateTime.UtcNow.Date).From, spike.HourStartUtc);
+        Assert.InRange(spike.NormalRatePct, 0, 2); // about 1%: the spike must not count towards its own normal rate
     }
 
     [Fact]
@@ -166,7 +168,9 @@ public sealed class CopilotFlowTests : IDisposable
         var invalid = AddFailedPayout(ErrorCodes.InvalidAccount);
         var actions = new ActionTools(_db);
 
-        await actions.ProposeRetriesForFailedPayouts(hoursBack: 1);
+        var result = await actions.ProposeRetriesForFailedPayouts(hoursBack: 1);
+        Assert.Contains("\"totalAmount\":2000", JsonSerializer.Serialize(result)); // the invalid account is not counted
+        Assert.Contains("\"automaticRetriesUsedUp\":2", JsonSerializer.Serialize(result)); // so the model does not promise another automatic retry
         var targets = await _db.ActionProposals.Select(p => p.TargetId).ToListAsync();
         Assert.Subset(targets.ToHashSet(), timeouts.ToHashSet());
         Assert.DoesNotContain(invalid, targets);

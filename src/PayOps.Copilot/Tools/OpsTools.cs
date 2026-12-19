@@ -30,9 +30,9 @@ public class OpsTools(PayOpsDbContext db)
             .Select(t => new { t.Provider, t.ErrorCode, t.CreatedAt })
             .ToListAsync();
 
-        var normalRate = rows.GroupBy(r => r.Provider).ToDictionary(g => g.Key, g => (
+        var baseline = rows.GroupBy(r => r.Provider).ToDictionary(g => g.Key, g => (
             Total: g.Count(),
-            ByCode: g.Where(r => r.ErrorCode != null).GroupBy(r => r.ErrorCode!).ToDictionary(c => c.Key, c => (double)c.Count() / g.Count())));
+            ByCode: g.Where(r => r.ErrorCode != null).GroupBy(r => r.ErrorCode!).ToDictionary(c => c.Key, c => c.Count())));
 
         var inWindow = rows.Where(r => r.CreatedAt >= from).ToList();
         var hotspots = inWindow
@@ -40,7 +40,10 @@ public class OpsTools(PayOpsDbContext db)
             .SelectMany(hour => hour.Where(r => r.ErrorCode != null).GroupBy(r => r.ErrorCode!).Select(code =>
             {
                 var rate = (double)code.Count() / hour.Count();
-                var normal = normalRate[hour.Key.Provider].ByCode.GetValueOrDefault(code.Key);
+                // Normal = every other hour, so a spike does not raise its own baseline. No other hours: nothing to compare with.
+                var (total, byCode) = baseline[hour.Key.Provider];
+                var otherPayments = total - hour.Count();
+                var normal = otherPayments == 0 ? rate : (double)(byCode[code.Key] - code.Count()) / otherPayments;
                 return new Hotspot(hour.Key.Provider.ToString(), hour.Key.Hour, code.Key, ErrorCodes.Describe(code.Key),
                     code.Count(), hour.Count(), Pct(rate), Pct(normal));
             }))

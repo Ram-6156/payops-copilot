@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Microsoft.EntityFrameworkCore;
 using PayOps.Domain;
 using PayOps.Infrastructure;
+using PayOps.Infrastructure.Payments;
 
 namespace PayOps.Copilot.Tools;
 
@@ -22,7 +23,7 @@ public class ActionTools(PayOpsDbContext db)
         var from = DateTime.UtcNow.AddHours(-Math.Clamp(hoursBack, 1, 720));
         var candidates = (await db.Payouts.AsNoTracking()
                 .Where(p => p.Status == PayoutStatus.Failed && p.CreatedAt >= from)
-                .OrderByDescending(p => p.CreatedAt).Select(p => new { p.Id, p.ErrorCode }).Take(100).ToListAsync())
+                .OrderByDescending(p => p.CreatedAt).Select(p => new { p.Id, p.ErrorCode, p.Amount, p.Attempts }).Take(100).ToListAsync())
             .Where(p => ErrorCodes.IsRetryable(p.ErrorCode)).Take(20).ToList();
 
         // Same checks as a single proposal (still Failed, retryable, not already waiting), one payout at a time.
@@ -34,8 +35,10 @@ public class ActionTools(PayOpsDbContext db)
         {
             proposed = created,
             alreadyWaiting = candidates.Count - created,
+            totalAmount = candidates.Sum(p => p.Amount), // summed here because small models add up wrongly
             payoutIds = candidates.Select(p => p.Id),
-            note = candidates.Count == 0 ? "No failed payouts a retry could fix in this window." : "Each proposal waits for a person to approve it."
+            automaticRetriesUsedUp = candidates.Count(p => p.Attempts >= PayoutService.MaxAttempts),
+            note = candidates.Count == 0 ? "No failed payouts a retry could fix in this window." : "Each proposal waits for a person to approve it. Payouts with automaticRetriesUsedUp will not be retried automatically again."
         };
     }
 
