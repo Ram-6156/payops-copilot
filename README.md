@@ -5,10 +5,15 @@ from real transaction data, webhook logs and runbooks. It can propose fixes, but
 
 [![CI](https://github.com/Ram-6156/payops-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Ram-6156/payops-copilot/actions/workflows/ci.yml)
 
+![Asking the copilot to retry timed-out payouts, then approving one and rejecting another](docs/demo.gif)
+
+*A real run on a local qwen3:8b. The wait for the model (about two minutes here) is cut.*
+
 | Part | What |
 |------|------|
 | 1 | Payment backend: pay-ins, signed webhooks, payouts, refunds, mock gateway, 30 days of seeded traffic with 5 planted incidents |
 | 2 | AI layer: tool-calling agent, RAG over runbooks (pgvector), human-approved actions, hourly triage, MCP server, evals |
+| 3 | Web app (Angular): ask, see the tools the AI used, approve or reject its proposals, read the triage |
 
 ```
 Engineer ──▶ POST /api/copilot/ask
@@ -97,7 +102,7 @@ tests/
   PayOps.Tests           32 xUnit tests on SQLite: idempotency, signatures, payouts, refunds, seeder,
                          every tool against seeded incidents, approvals, agent loop with a scripted fake model
 ui/                      Angular 22 ops console: ask the copilot, approve proposals, triage reports
-docs/                    seeded incidents (ground truth), runbooks, MCP setup
+docs/                    seeded incidents (ground truth), runbooks, MCP setup, demo GIF
 ```
 
 Stack: .NET 10, ASP.NET Core minimal APIs, EF Core 10, PostgreSQL 17 + pgvector, Hangfire, Microsoft Agent Framework,
