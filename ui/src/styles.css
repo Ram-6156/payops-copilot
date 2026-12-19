@@ -1,0 +1,66 @@
+/* Payment-voucher theme: security-paper mint, ledger ink, and stamp colours that mean something
+   (green = money moved, red = rejected or failed, amber = waiting). Shared building blocks live here. */
+:root {
+  --paper: #e4eee8;      /* page background */
+  --voucher: #fbfcfa;    /* sheets and slips */
+  --ink: #1b2a41;        /* text, primary buttons */
+  --ink-soft: #56677a;   /* secondary text */
+  --rule: #c8d6ce;       /* lines and borders */
+  --ok: #1e7a4c;   --ok-bg: #e2f1e8;
+  --err: #b42318;  --err-bg: #fbe8e6;
+  --wait: #a2600f; --wait-bg: #faefd9;
+
+  --step--1: .8125rem; --step-0: .9375rem; --step-1: 1.125rem; --step-2: 1.4375rem; --step-3: 1.8125rem;
+
+  font-family: "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
+  font-size: 100%;
+  line-height: 1.55;
+  color: var(--ink);
+  background: var(--paper);
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-size: var(--step-0); }
+h2 { font-size: var(--step-2); line-height: 1.2; font-weight: 700; letter-spacing: -.01em; margin: 0 0 .3rem; }
+h3 { font-size: var(--step-0); font-weight: 700; margin: 1.5rem 0 .5rem; }
+p { margin: .35rem 0; }
+.hint { color: var(--ink-soft); font-size: var(--step--1); max-width: 60ch; }
+.meta { color: var(--ink-soft); font-size: var(--step--1); }
+.answer { white-space: pre-wrap; line-height: 1.65; max-width: 75ch; }
+code { font-family: Consolas, "Cascadia Mono", monospace; font-size: .85em; color: var(--ink-soft); word-break: break-all; }
+
+/* Messages: the colour says what happened. */
+.notice, .error, .waiting { padding: .65rem .85rem; border-radius: 6px; border-left: 4px solid currentColor; }
+.notice { background: var(--ok-bg); color: var(--ok); }
+.error { background: var(--err-bg); color: var(--err); }
+.waiting { background: var(--wait-bg); color: var(--wait); }
+
+/* Forms and buttons */
+label { display: block; font-weight: 500; margin: 1rem 0 .3rem; }
+.row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .75rem; }
+.row label { margin: 0; }
+textarea, input, select {
+  font: inherit; color: inherit; background: #fff;
+  padding: .55rem .7rem; border: 1px solid var(--rule); border-radius: 6px;
+}
+textarea:focus, input:focus, select:focus { border-color: var(--ink); }
+button {
+  font: inherit; font-weight: 500; color: var(--ink); background: transparent;
+  padding: .5rem 1rem; border: 1px solid var(--ink); border-radius: 6px; cursor: pointer;
+}
+button:hover:not(:disabled) { background: rgba(27, 42, 65, .06); }
+button.primary { background: var(--ink); color: var(--voucher); }
+button.primary:hover:not(:disabled) { background: #2a3d5c; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--wait); outline-offset: 2px; }
+
+/* The memorable element: an ink stamp. Sentence case, heavy weight, double rule, slightly rotated. */
+.stamp {
+  display: inline-block; font-weight: 700; font-size: var(--step--1); line-height: 1.2; letter-spacing: .02em;
+  padding: .15rem .5rem; border: 3px double currentColor; border-radius: 4px; transform: rotate(-4deg);
+}
+.stamp.paid, .stamp.approved { color: var(--ok); }
+.stamp.rejected, .stamp.failed { color: var(--err); }
+.stamp.sending { color: var(--wait); }
+.stamp.fresh { animation: stamp-in .22s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes stamp-in { from { opacity: 0; transform: rotate(-12deg) scale(1.6); } to { opacity: 1; transform: rotate(-4deg) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .stamp.fresh { animation: none; } }

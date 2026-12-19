@@ -13,16 +13,42 @@ public class ActionTools(PayOpsDbContext db)
 {
     public List<Guid> ProposalsCreated { get; } = [];
 
+    [Description("Proposes a retry for every failed payout a retry could fix (for example GATEWAY_TIMEOUT) in the time window, in one call. " +
+                 "Use this when asked to retry failed or timed-out payouts. Each proposal waits for a person to approve it.")]
+    public async Task<object> ProposeRetriesForFailedPayouts(
+        [Description("How many hours back to look (1-720). Default 168 = 7 days.")] int hoursBack = 168,
+        [Description("One sentence: why the retries should work now.")] string reason = "Retryable failure; the gateway may have recovered.")
+    {
+        var from = DateTime.UtcNow.AddHours(-Math.Clamp(hoursBack, 1, 720));
+        var candidates = (await db.Payouts.AsNoTracking()
+                .Where(p => p.Status == PayoutStatus.Failed && p.CreatedAt >= from)
+                .OrderByDescending(p => p.CreatedAt).Select(p => new { p.Id, p.ErrorCode }).Take(100).ToListAsync())
+            .Where(p => ErrorCodes.IsRetryable(p.ErrorCode)).Take(20).ToList();
+
+        // Same checks as a single proposal (still Failed, retryable, not already waiting), one payout at a time.
+        var before = ProposalsCreated.Count;
+        foreach (var p in candidates) await ProposePayoutRetry(p.Id.ToString(), reason);
+
+        var created = ProposalsCreated.Count - before;
+        return new
+        {
+            proposed = created,
+            alreadyWaiting = candidates.Count - created,
+            payoutIds = candidates.Select(p => p.Id),
+            note = candidates.Count == 0 ? "No failed payouts a retry could fix in this window." : "Each proposal waits for a person to approve it."
+        };
+    }
+
     [Description("Proposes retrying one failed payout. A person must approve it before anything happens. Refused for INVALID_ACCOUNT and INSUFFICIENT_BALANCE, which a retry cannot fix.")]
     public async Task<object> ProposePayoutRetry(
-        [Description("The payout id (GUID) from MerchantOverview.")] string payoutId,
+        [Description("The payout id (GUID) from PayoutRefundFailures.RetryablePayouts or MerchantOverview.")] string payoutId,
         [Description("One sentence: why the retry should work now.")] string reason)
     {
         if (!Guid.TryParse(payoutId, out var id)) return new { error = "payoutId must be a GUID." };
         var payout = await db.Payouts.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
         if (payout is null) return new { error = $"No payout {id}." };
         if (payout.Status != PayoutStatus.Failed) return new { error = $"Payout is {payout.Status}, only Failed payouts can be retried." };
-        if (payout.ErrorCode is ErrorCodes.InvalidAccount or ErrorCodes.InsufficientBalance)
+        if (!ErrorCodes.IsRetryable(payout.ErrorCode))
             return new { error = $"Not proposed: {payout.ErrorCode} will fail again. Fix the cause first (see runbooks)." };
 
         var existing = await db.ActionProposals.AsNoTracking().FirstOrDefaultAsync(p =>

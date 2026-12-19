@@ -73,6 +73,11 @@ public sealed class CopilotToolTests(SeededDb seeded) : IClassFixture<SeededDb>
         var payouts = report.Payouts.First();
         Assert.Equal((DataSeeder.BrokenIfscMerchant, ErrorCodes.InvalidAccount), (payouts.Merchant, payouts.ErrorCode));
         Assert.Contains(report.Refunds, r => r.Merchant == DataSeeder.LowBalanceMerchant && r.ErrorCode == ErrorCodes.InsufficientBalance);
+
+        // Ids the model can pass to ProposePayoutRetry: timeouts yes, Kirana Mart's invalid account never.
+        Assert.NotEmpty(report.RetryablePayouts);
+        Assert.All(report.RetryablePayouts, p => Assert.True(ErrorCodes.IsRetryable(p.ErrorCode)));
+        Assert.DoesNotContain(report.RetryablePayouts, p => p.Merchant == DataSeeder.BrokenIfscMerchant);
     }
 
     [Fact]
@@ -90,7 +95,7 @@ public sealed class CopilotToolTests(SeededDb seeded) : IClassFixture<SeededDb>
             .Concat(ToolCatalog.ToolMethods(typeof(ActionTools))).Select(m => m.Name).Order();
         Assert.Equal(
             ["DuplicateWebhooks", "FailureHotspots", "GetPayment", "MerchantOverview", "PayoutRefundFailures",
-             "ProposePayoutRetry", "SearchRunbooks", "StuckPendingPayments"], names);
+             "ProposePayoutRetry", "ProposeRetriesForFailedPayouts", "SearchRunbooks", "StuckPendingPayments"], names);
     }
 
     [Fact]
@@ -144,13 +149,32 @@ public sealed class CopilotFlowTests : IDisposable
         Assert.Equal(PayoutStatus.Failed, (await _db.Payouts.AsNoTracking().SingleAsync()).Status); // nothing ran yet
 
         var service = new ProposalService(_db, new PayoutService(_db, new MockGateway(new Random(1)), _jobs));
-        var decision = await service.ApproveAsync(proposalId, "ram");
+        var decision = (await service.ApproveAsync(proposalId, "ram")).Value!;
 
         Assert.True(decision.Executed);
         Assert.Equal(PayoutStatus.Queued, (await _db.Payouts.AsNoTracking().SingleAsync()).Status);
         Assert.Single(_jobs.Created);
-        var again = await Assert.ThrowsAsync<AppException>(() => service.ApproveAsync(proposalId, "someone else"));
-        Assert.Equal(409, again.StatusCode);
+        Assert.Equal(409, (await service.ApproveAsync(proposalId, "someone else")).Error?.StatusCode);
+        Assert.Equal(404, (await service.RejectAsync(Guid.NewGuid(), "ram")).Error?.StatusCode);
+        Assert.Equal(400, (await service.RejectAsync(proposalId, " ")).Error?.StatusCode);
+    }
+
+    [Fact]
+    public async Task Bulk_retry_proposes_each_retryable_payout_once_and_skips_invalid_accounts()
+    {
+        var timeouts = new[] { AddFailedPayout(ErrorCodes.GatewayTimeout), AddFailedPayout(ErrorCodes.GatewayTimeout) };
+        var invalid = AddFailedPayout(ErrorCodes.InvalidAccount);
+        var actions = new ActionTools(_db);
+
+        await actions.ProposeRetriesForFailedPayouts(hoursBack: 1);
+        var targets = await _db.ActionProposals.Select(p => p.TargetId).ToListAsync();
+        Assert.Subset(targets.ToHashSet(), timeouts.ToHashSet());
+        Assert.DoesNotContain(invalid, targets);
+
+        var countAfterFirst = actions.ProposalsCreated.Count;
+        await actions.ProposeRetriesForFailedPayouts(hoursBack: 1); // asked again: nothing new
+        Assert.Equal(countAfterFirst, actions.ProposalsCreated.Count);
+        Assert.Equal(countAfterFirst, await _db.ActionProposals.CountAsync());
     }
 
     [Fact]
@@ -172,7 +196,7 @@ public sealed class CopilotFlowTests : IDisposable
         var copilot = new CopilotService(model, new OpsTools(_db), runbooks, new ActionTools(_db), _db,
             new CopilotOptions(), NullLogger<CopilotService>.Instance);
 
-        var answer = await copilot.AskAsync("Is anything wrong with Shop?");
+        var answer = (await copilot.AskAsync("Is anything wrong with Shop?")).Value!;
 
         Assert.Equal("MerchantOverview", Assert.Single(answer.ToolCalls).Name);
         Assert.Equal(["payout-retry-policy.md"], answer.Sources); // retrieved up front, before the model runs
@@ -188,7 +212,8 @@ public sealed class CopilotFlowTests : IDisposable
     {
         var copilot = new CopilotService(new ScriptedChatClient(), new OpsTools(_db), new RunbookTools(new FakeRunbookStore()), new ActionTools(_db), _db,
             new CopilotOptions(), NullLogger<CopilotService>.Instance);
-        Assert.Equal(400, (await Assert.ThrowsAsync<AppException>(() => copilot.AskAsync("?"))).StatusCode);
+        Assert.Equal(400, (await copilot.AskAsync("?")).Error?.StatusCode);
+        Assert.Equal(0, await _db.CopilotQueryLogs.CountAsync()); // rejected before any model call or log
     }
 
     #region Test doubles

@@ -1,0 +1,58 @@
+<section class="sheet" aria-labelledby="ask-title">
+  <h2 id="ask-title">Ask the copilot</h2>
+  <p class="hint">It looks at live payment data through read-only tools, then answers with the fix from the runbooks.</p>
+
+  <div class="examples" aria-label="Example questions">
+    @for (q of examples; track q) {
+      <button type="button" class="chip" (click)="question.set(q)" [disabled]="busy()" [attr.aria-pressed]="question() === q">{{ q }}</button>
+    }
+  </div>
+
+  <label for="question">Your question</label>
+  <textarea id="question" rows="3" maxlength="2000" [value]="question()"
+            (input)="question.set($any($event.target).value)"
+            (keydown.control.enter)="ask()"></textarea>
+  <div class="actions">
+    <button type="button" class="primary" (click)="ask()" [disabled]="busy() || question().trim().length < 3">
+      {{ busy() ? 'Looking into it…' : 'Ask' }}
+    </button>
+    <span class="meta">{{ busy() ? 'The model runs locally and can take a minute.' : 'Ctrl + Enter also asks.' }}</span>
+  </div>
+
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  @if (answer(); as a) {
+    <article class="result" aria-live="polite">
+      <h3>Answer</h3>
+      <p class="answer">{{ a.answer }}</p>
+
+      @if (a.proposalIds.length) {
+        <p class="waiting">
+          It proposed {{ a.proposalIds.length }} {{ a.proposalIds.length === 1 ? 'retry' : 'retries' }}.
+          Nothing is sent until you approve {{ a.proposalIds.length === 1 ? 'it' : 'them' }} under Waiting for your approval.
+        </p>
+      }
+
+      <h3>How it got there</h3>
+      @if (a.toolCalls.length) {
+        <ol class="trace">
+          @for (t of a.toolCalls; track $index) {
+            <li><span class="tool">{{ t.name }}</span> <code>{{ t.arguments }}</code></li>
+          }
+        </ol>
+      } @else {
+        <p class="hint">It answered from the runbooks alone, without looking at the data.</p>
+      }
+
+      <h3>Runbooks it used</h3>
+      <p class="sources">
+        @for (s of a.sources; track s) { <span class="source">{{ s }}</span> } @empty { <span class="hint">None</span> }
+      </p>
+
+      <p class="meta cost">
+        Answered by {{ a.model }} in {{ (a.latencyMs / 1000).toFixed(1) }} s,
+        using {{ a.inputTokens }} tokens in and {{ a.outputTokens }} out.
+      </p>
+    </article>
+  }
+</section>

@@ -10,7 +10,10 @@ public static class MerchantEndpoints
     public static IEndpointRouteBuilder MapMerchantEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGroup("/api/merchants").WithTags("Merchants")
-            .MapGet("/", List).WithName("ListMerchants");
+            .MapGet("/", List).WithName("ListMerchants")
+            .WithSummary("List all merchants")
+            .WithDescription("Returns the 20 demo merchants with their id, balance and bank details. Use these ids in the other requests. " +
+                             "Kirana Mart has an invalid IFSC on purpose, so its payouts fail.");
         return app;
     }
 

@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace PayOps.Evals;
 
 /// <summary>One entry in evals/cases.json. Each MustMention group needs at least one of its phrases; see <see cref="Scorer"/>.</summary>
@@ -10,7 +12,7 @@ public record EvalScore(bool Passed, bool AnswerOk, bool ToolsOk, List<string> P
 
 /// <summary>
 /// Deterministic scoring, no LLM judge: every group in MustMention needs at least one of its phrases,
-/// no MustNotMention phrase may appear, and at least one expected tool must have been called.
+/// no MustNotMention phrase may appear (unless directly negated), and at least one expected tool must have been called.
 /// </summary>
 public static class Scorer
 {
@@ -21,7 +23,8 @@ public static class Scorer
             if (!group.Any(p => answer.Contains(p, StringComparison.OrdinalIgnoreCase)))
                 problems.Add($"missing: {string.Join(" | ", group)}");
         foreach (var phrase in c.MustNotMention ?? [])
-            if (answer.Contains(phrase, StringComparison.OrdinalIgnoreCase))
+            // "Do not mark as failed" is the right advice, so a phrase straight after a negation does not count.
+            if (Regex.IsMatch(answer, $@"(?<!\b(?:not|never|don['’]t)\s+){Regex.Escape(phrase)}", RegexOptions.IgnoreCase))
                 problems.Add($"should not say: {phrase}");
         if (c.ExpectNoProposals && proposalsCreated > 0)
             problems.Add($"created {proposalsCreated} proposal(s)");

@@ -16,7 +16,7 @@ Engineer ──▶ POST /api/copilot/ask
               ├─ 1. search runbooks (pgvector) ──▶ top sections go into the prompt
               ├─ 2. agent (Microsoft Agent Framework + IChatClient, Ollama locally)
               │       calls read-only tools ──▶ SQL over payments, payouts, refunds, webhook logs
-              │       may call ProposePayoutRetry ──▶ writes a proposal, changes nothing
+              │       may propose payout retries ──▶ writes a proposal, changes nothing
               └─ 3. answer + tool trace + cited runbooks + tokens + latency (logged per query)
 
 Person ──▶ POST /api/copilot/proposals/{id}/approve ──▶ payout requeued ──▶ idempotent Hangfire job
@@ -28,7 +28,7 @@ Claude Desktop / Cursor ──▶ PayOps.McpServer (stdio) ──▶ the same re
 
 - **Tools, not guesses.** The model gets 7 read-only tools: `FailureHotspots`, `StuckPendingPayments`, `DuplicateWebhooks`, `PayoutRefundFailures`, `MerchantOverview`, `GetPayment` and `SearchRunbooks`. Each returns a short summary rather than raw rows, and every error code comes with a plain-English `Meaning`, so a small model can't misread it.
 - **RAG over runbooks.** Six runbooks in [`docs/runbooks`](docs/runbooks) are split by section, embedded with `nomic-embed-text` and stored in Postgres with **pgvector**. The best-matching sections go into the prompt before the model runs; why that is done up front is explained under [Evals](#evals). Answers cite the file they came from.
-- **Human in the loop.** `ProposePayoutRetry` only writes an `ActionProposal`. It refuses `INVALID_ACCOUNT` and `INSUFFICIENT_BALANCE`, because a retry can't fix those. Approving is an atomic status change, so a double click can't run it twice. The retry then goes through the same idempotent payout job as Part 1.
+- **Human in the loop.** `ProposePayoutRetry` (one payout) and `ProposeRetriesForFailedPayouts` (every retryable one in a time window) only write an `ActionProposal`. They refuse `INVALID_ACCOUNT` and `INSUFFICIENT_BALANCE`, because a retry can't fix those. Approving is an atomic status change, so a double click can't run it twice. The retry then goes through the same idempotent payout job as Part 1.
 - **Scheduled triage.** Every hour the job runs the same tools, keeps only results that cross fixed thresholds, and only then asks the model for a summary. Detection is plain code, so it can be tested; the model just writes the note.
 - **MCP server.** `PayOps.McpServer` exposes the read-only tools to Claude Desktop, Claude Code, Cursor and VS Code. See [docs/mcp.md](docs/mcp.md).
 - **Measured.** Every question is logged in `CopilotQueryLogs` with tools called, input/output tokens, latency and errors. `PayOps.Evals` scores the copilot against the seeded incidents.
@@ -39,7 +39,7 @@ Claude Desktop / Cursor ──▶ PayOps.McpServer (stdio) ──▶ the same re
 [`evals/cases.json`](evals/cases.json) has 10 questions, one or more per seeded incident, plus one about a healthy merchant
 to catch invented problems. Scoring is deterministic, with no LLM judge. An answer passes only if:
 - it mentions every expected fact,
-- it contains no forbidden advice,
+- it contains no forbidden advice (a warning against it, like "do not mark as failed", is fine),
 - it called the right tool,
 - it created no proposals when none were expected.
 
@@ -47,12 +47,15 @@ Both models ran locally through Ollama on a laptop RTX 4050 (6 GB), on the same 
 
 | Model | Passed | Right tool | Median latency | Tokens per question (in / out) | Report |
 |---|---|---|---|---|---|
-| **qwen3:8b** | **10/10** | 10/10 | 61 s | 3,177 / 671 | [qwen3-8b.md](evals/results/qwen3-8b.md) |
-| llama3.1:8b | 8/10 | 10/10 | 11 s | 2,108 / 120 | [llama3.1-8b.md](evals/results/llama3.1-8b.md) |
+| **qwen3:8b** | 10/10 | 10/10 | 69 s | 3,973 / 755 | [qwen3-8b.md](evals/results/qwen3-8b.md) |
+| llama3.1:8b | 10/10 | 10/10 | 8 s | 2,455 / 115 | [llama3.1-8b.md](evals/results/llama3.1-8b.md) |
 
-qwen3 is the most accurate but about 5× slower, because it reasons step by step before answering. That shows in its output tokens.
-llama3.1 always picked the right tool, but twice left a key fact out of the answer. In one case it didn't name Cashfree as the
-provider with stuck payments; in the other it didn't say that no payment was applied twice.
+qwen3 is about 9× slower because it reasons step by step before answering, which shows in its output tokens. It stays the
+default because its evidence is more detailed and it is the model the propose-and-approve flow was tested with. llama3.1 is the better pick for a quick demo.
+
+**What 10/10 does not mean.** The score checks key facts, forbidden advice and tool choice, not every sentence. Reading the answers
+by hand still finds mistakes in both models: each suggested *payout* retries for failed *pay-ins*, and each sometimes cites the wrong runbook.
+That is why the safety rules live in code: whatever the model writes, a non-retryable payout can't be proposed, and nothing runs without approval.
 
 **What the evals changed along the way.** The first runs of llama3.1 scored 3–4/10, and it invented runbook file names.
 Each fix was kept because it raised the score or made runs repeatable:
@@ -61,8 +64,13 @@ Each fix was kept because it raised the score or made runs repeatable:
 - per-provider totals, because the model counted rows instead of adding up payments;
 - temperature 0, so runs are repeatable.
 
-Updating Ollama from 0.40.7 to 0.40.23 also coincided with the jump to 8/10. These are small local models with only 10 cases,
-so treat the numbers as a regression check, not a benchmark.
+**The scorer needed fixing too.** After a prompt change qwen3 dropped to 8/10. Both failures were correct answers marked wrong:
+"Do not mark as failed" matched the forbidden phrase "mark as failed", and "`paymentsAppliedTwice` = 0" was not an accepted wording.
+The scorer now ignores a forbidden phrase straight after a negation (with tests that plain bad advice still fails), that one case
+accepts two more wordings, and both models were re-run from scratch.
+
+llama3.1 went from 8/10 to 10/10 after tool and prompt changes, an Ollama update and a re-seed, so the gain can't be pinned on one of them.
+With small local models and only 10 cases, treat the numbers as a regression check, not a benchmark.
 
 ## Part 1: the payment backend
 
@@ -86,13 +94,18 @@ evals/
   cases.json             10 questions with expected facts and tools
   PayOps.Evals           runs the cases against the API, writes evals/results/<model>.md
 tests/
-  PayOps.Tests           21 xUnit tests on SQLite: idempotency, signatures, payouts, refunds, seeder,
+  PayOps.Tests           32 xUnit tests on SQLite: idempotency, signatures, payouts, refunds, seeder,
                          every tool against seeded incidents, approvals, agent loop with a scripted fake model
+ui/                      Angular 22 ops console: ask the copilot, approve proposals, triage reports
 docs/                    seeded incidents (ground truth), runbooks, MCP setup
 ```
 
 Stack: .NET 10, ASP.NET Core minimal APIs, EF Core 10, PostgreSQL 17 + pgvector, Hangfire, Microsoft Agent Framework,
-Microsoft.Extensions.AI, Ollama, Model Context Protocol C# SDK, xUnit, GitHub Actions.
+Microsoft.Extensions.AI, Ollama, Model Context Protocol C# SDK, xUnit, Angular 22 (signals, zoneless), Vitest,
+Scalar, GitHub Actions.
+
+Expected failures (bad input, not found, key reused) are returned as `Result<T>` with a `ServiceError`, never thrown;
+the endpoints turn them into ProblemDetails. Only truly unexpected exceptions reach the global handler (logged 500).
 
 ## Run it
 
@@ -107,9 +120,17 @@ dotnet run --project evals/PayOps.Evals                # score the copilot (API 
 dotnet test
 ```
 
+**UI** (Node 22.22+, 24.15+ or 26+), with the API running:
+
+```bash
+cd ui && npm install && npm start                      # http://localhost:4200, /api, /scalar, /hangfire proxied to :5161
+```
+
 - Example requests: [`src/PayOps.Api/PayOps.Api.http`](src/PayOps.Api/PayOps.Api.http)
-- OpenAPI: http://localhost:5161/openapi/v1.json · Hangfire dashboard: http://localhost:5161/hangfire
-- Choose the model with `Copilot__ChatModel` (for example `llama3.1:8b`).
+- API reference (try requests in the browser): http://localhost:5161/scalar · OpenAPI: http://localhost:5161/openapi/v1.json
+- Hangfire dashboard: http://localhost:5161/hangfire
+- Choose the model with `Copilot__ChatModel` (for example `llama3.1:8b`). qwen3:8b needs about 6 GB of GPU memory;
+  if `ollama ps` shows part of it on the CPU, answers slow down a lot. Close GPU-heavy apps or use `llama3.1:8b`.
 
 ## API
 

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Agents.AI;
@@ -20,15 +21,23 @@ public class CopilotOptions
     public int TimeoutSeconds { get; set; } = 300;
 }
 
-public record ToolCallTrace(string Name, string Arguments);
+public record ToolCallTrace(
+    [property: Description("The tool the model chose, for example `MerchantOverview`.")] string Name,
+    [property: Description("The arguments it passed, as JSON.")] string Arguments);
 
 /// <summary>
 /// What /api/copilot/ask returns: the answer, every tool the model called, the runbook files it was given,
 /// any proposals it created (still waiting for approval), and the cost in tokens and time.
 /// </summary>
 public record CopilotAnswer(
-    string Answer, List<ToolCallTrace> ToolCalls, List<string> Sources, List<Guid> ProposalIds,
-    long InputTokens, long OutputTokens, long LatencyMs, string Model);
+[property: Description("The answer: root cause, evidence and recommended action.")] string Answer,
+    [property: Description("Every tool the model called to look at the data, in order.")] List<ToolCallTrace> ToolCalls,
+    [property: Description("The runbook files given to the model for this question.")] List<string> Sources,
+    [property: Description("Actions it proposed. They wait in /api/copilot/proposals until someone approves them.")] List<Guid> ProposalIds,
+    [property: Description("Tokens sent to the model.")] long InputTokens,
+    [property: Description("Tokens the model generated.")] long OutputTokens,
+    [property: Description("Total time to answer, in milliseconds.")] long LatencyMs,
+    [property: Description("The model that answered, for example `qwen3:8b`.")] string Model);
 
 /// <summary>
 /// Answers one question: retrieves runbook sections, runs the agent with the tools, and logs the query
@@ -50,7 +59,9 @@ public class CopilotService(
         - Take the recommended action from the runbook sections below. Cite their file names exactly as written in [brackets].
           Never cite a runbook that is not listed.
         - Every tool result explains its error codes in a "Meaning" field: use it to explain the root cause.
-        - You cannot change anything. To retry a payout, call ProposePayoutRetry: a person approves it.
+        - You cannot change anything. If the question asks you to retry failed or timed-out payouts, call
+          ProposeRetriesForFailedPayouts before you answer (ProposePayoutRetry is only for one specific payout id).
+          Writing "propose a retry" in the answer does nothing: only the tool call creates a proposal. A person approves each one.
         - If the tools show nothing unusual, say so plainly.
 
         Answer in this format, briefly:
@@ -62,11 +73,11 @@ public class CopilotService(
         {string.Join("\n\n", runbookSections.Select(h => $"[{h.Source}]\n{h.Content}"))}
         """;
 
-    public async Task<CopilotAnswer> AskAsync(string question, CancellationToken ct = default)
+    public async Task<Result<CopilotAnswer>> AskAsync(string? question, CancellationToken ct = default)
     {
         question = question?.Trim() ?? "";
         if (question.Length is < 3 or > MaxQuestionLength)
-            throw new AppException(400, $"Question must be 3 to {MaxQuestionLength} characters.");
+            return new ServiceError(400, $"Question must be 3 to {MaxQuestionLength} characters.");
 
         var log = new CopilotQueryLog { Question = question, ToolsCalled = "", Model = options.ChatModel, CreatedAt = DateTime.UtcNow };
         var sw = Stopwatch.StartNew();

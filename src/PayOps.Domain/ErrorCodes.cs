@@ -10,6 +10,9 @@ public static class ErrorCodes
     public const string InvalidAccount = "INVALID_ACCOUNT";             // beneficiary bank details
     public const string InsufficientBalance = "INSUFFICIENT_BALANCE";   // merchant settlement balance
 
+    /// <summary>False for failures a retry cannot fix (bad bank details, low merchant balance): those need the cause fixed first.</summary>
+    public static bool IsRetryable(string? code) => code is not (InvalidAccount or InsufficientBalance);
+
     /// <summary>Plain-English meaning, returned with tool results so the model does not have to guess.</summary>
     public static string Describe(string? code) => code switch
     {

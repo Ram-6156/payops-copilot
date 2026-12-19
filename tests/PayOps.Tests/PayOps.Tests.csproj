@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\PayOps.Infrastructure\PayOps.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\PayOps.Copilot\PayOps.Copilot.csproj" />
     <ProjectReference Include="..\..\evals\PayOps.Evals\PayOps.Evals.csproj" />
+    <ProjectReference Include="..\..\src\PayOps.Api\PayOps.Api.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,18 @@
+/* All-clear runs are one quiet line; a report with problems is a slip, the same paper as the proposals. */
+.clear { display: flex; align-items: center; gap: .4rem .75rem; flex-wrap: wrap; color: var(--ink-soft); font-size: var(--step--1); margin: 1rem 0; }
+
+.report {
+  margin: 1rem 0; background: var(--voucher); border: 1px solid var(--rule); border-top: 4px solid var(--wait);
+  border-radius: 4px 4px 8px 8px; padding: .9rem 1.1rem 1rem;
+}
+.report header { display: flex; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; flex-wrap: wrap; }
+.title { margin: 0; font-weight: 700; font-size: var(--step-1); color: var(--wait); }
+
+.findings { list-style: none; padding: 0; margin: .6rem 0 0; }
+.findings li { display: grid; gap: .1rem; padding: .55rem 0; border-top: 1px solid var(--rule); }
+.findings li:first-child { border-top: 0; }
+.findings span { color: var(--ink-soft); font-size: var(--step--1); }
+
+details { margin-top: .5rem; padding-top: .5rem; border-top: 1px dashed var(--rule); }
+summary { cursor: pointer; color: var(--ink-soft); font-size: var(--step--1); font-weight: 500; }
+.empty { color: var(--ink-soft); padding: 1rem; border: 1px dashed var(--rule); border-radius: 6px; }

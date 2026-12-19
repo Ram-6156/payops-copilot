@@ -54,7 +54,7 @@ public class OpsTools(PayOpsDbContext db)
             hotspots.Count == 0 ? "No unusual failure spikes. Normal failures are customer-side (card declined, insufficient funds)." : null);
     }
 
-    [Description("Lists payments stuck in Pending (no final result from the gateway), grouped by provider and hour, and whether any webhook arrived for them.")]
+    [Description("Lists incoming customer payments (not payouts) stuck in Pending (no final result from the gateway), grouped by provider and hour, and whether any webhook arrived for them.")]
     public async Task<StuckPendingReport> StuckPendingPayments(
         [Description("Only payments pending longer than this many minutes. Default 30.")] int olderThanMinutes = 30,
         [Description("How many hours back to look (1-720). Default 168 = 7 days.")] int hoursBack = 168)
@@ -107,7 +107,9 @@ public class OpsTools(PayOpsDbContext db)
 
     #region Payout, merchant and lookup tools
 
-    [Description("Failed payouts and failed refunds grouped by merchant and error code. Use for questions about payouts, settlements or refunds failing.")]
+    [Description("Failed payouts and failed refunds grouped by merchant and error code, plus RetryablePayouts: the ids of failed payouts " +
+                 "a retry could fix. Use for questions about why payouts, settlements or refunds are failing. " +
+                 "To retry payouts, call ProposeRetriesForFailedPayouts instead.")]
     public async Task<MoneyOutFailureReport> PayoutRefundFailures(
         [Description("How many hours back to look (1-720). Default 168 = 7 days.")] int hoursBack = 168)
     {
@@ -116,7 +118,7 @@ public class OpsTools(PayOpsDbContext db)
 
         var payouts = await db.Payouts.AsNoTracking()
             .Where(p => p.Status == PayoutStatus.Failed && p.CreatedAt >= from)
-            .Select(p => new { p.MerchantId, p.ErrorCode, p.Amount, p.CreatedAt }).ToListAsync();
+            .Select(p => new { p.Id, p.MerchantId, p.ErrorCode, p.Amount, p.Attempts, p.CreatedAt }).ToListAsync();
         var refunds = await db.Refunds.AsNoTracking()
             .Where(r => r.Status == RefundStatus.Failed && r.CreatedAt >= from)
             .Select(r => new { r.Transaction!.MerchantId, r.ErrorCode, r.Amount, r.CreatedAt }).ToListAsync();
@@ -129,7 +131,13 @@ public class OpsTools(PayOpsDbContext db)
             refunds.GroupBy(r => (r.MerchantId, r.ErrorCode))
                 .Select(g => new FailureGroup(merchants[g.Key.MerchantId], g.Key.ErrorCode ?? "UNKNOWN", ErrorCodes.Describe(g.Key.ErrorCode),
                     g.Count(), g.Sum(r => r.Amount), g.Min(r => r.CreatedAt), g.Max(r => r.CreatedAt)))
-                .OrderByDescending(g => g.Count).Take(10).ToList());
+                .OrderByDescending(g => g.Count).Take(10).ToList(),
+            payouts.Where(p => ErrorCodes.IsRetryable(p.ErrorCode)).OrderByDescending(p => p.CreatedAt).Take(20)
+                .Select(p => new RetryablePayout(p.Id, merchants[p.MerchantId], p.Amount, p.ErrorCode ?? "UNKNOWN", p.Attempts)).ToList(),
+            // Small models stop after a lookup; naming the next call in the result is what gets them to make it.
+            payouts.Any(p => ErrorCodes.IsRetryable(p.ErrorCode))
+                ? $"If the user asked to retry these payouts, call ProposeRetriesForFailedPayouts with hoursBack={Math.Clamp(hoursBack, 1, 720)} now."
+                : null);
     }
 
     [Description("Details for one merchant: whether its bank details (IFSC) are valid, settlement balance, recent payouts and refunds, and ids of recent failed payouts.")]
@@ -204,7 +212,9 @@ public record StuckPendingReport(DateTime FromUtc, DateTime ToUtc, int TotalStuc
 public record DuplicateGroup(string Provider, DateOnly Day, int Duplicates, int PaymentsAffected);
 public record DuplicateReport(DateTime FromUtc, DateTime ToUtc, int TotalDuplicates, List<DuplicateGroup> ByDay, int PaymentsAppliedTwice, string Note);
 public record FailureGroup(string Merchant, string ErrorCode, string Meaning, int Count, decimal TotalAmount, DateTime FirstUtc, DateTime LastUtc);
-public record MoneyOutFailureReport(DateTime FromUtc, DateTime ToUtc, List<FailureGroup> Payouts, List<FailureGroup> Refunds);
+public record MoneyOutFailureReport(DateTime FromUtc, DateTime ToUtc, List<FailureGroup> Payouts, List<FailureGroup> Refunds,
+    List<RetryablePayout> RetryablePayouts, string? NextStep);
+public record RetryablePayout(Guid PayoutId, string Merchant, decimal Amount, string ErrorCode, int Attempts);
 public record FailedPayout(Guid PayoutId, decimal Amount, string? ErrorCode, string Meaning, int Attempts, DateTime CreatedAt);
 public record MerchantReport(int Id, string Name, bool IfscValid, string Ifsc, decimal Balance, DateTime FromUtc, DateTime ToUtc,
     Dictionary<string, int> Payouts, Dictionary<string, int> Refunds, List<FailedPayout> RecentFailedPayouts);

@@ -13,11 +13,10 @@ public class PayoutService(PayOpsDbContext db, MockGateway gateway, IBackgroundJ
 {
     public const int MaxAttempts = 3;
 
-    public async Task<Payout> CreateAsync(int merchantId, decimal amount, string idempotencyKey)
+    public async Task<Result<Payout>> CreateAsync(int merchantId, decimal amount, string? idempotencyKey)
     {
-        Guard.Amount(amount);
-        Guard.IdempotencyKey(idempotencyKey);
-        if (!await db.Merchants.AnyAsync(m => m.Id == merchantId)) throw new AppException(404, "Merchant not found.");
+        if (Guard.Check(amount, idempotencyKey) is { } invalid) return invalid;
+        if (!await db.Merchants.AnyAsync(m => m.Id == merchantId)) return new ServiceError(404, "Merchant not found.");
 
         var existing = await Find(merchantId, idempotencyKey);
         if (existing is not null) return SameRequestOrConflict(existing, amount);
@@ -26,7 +25,7 @@ public class PayoutService(PayOpsDbContext db, MockGateway gateway, IBackgroundJ
         var payout = new Payout
         {
             Id = Guid.CreateVersion7(), MerchantId = merchantId, Amount = amount, Status = PayoutStatus.Queued,
-            IdempotencyKey = idempotencyKey, CreatedAt = now, UpdatedAt = now
+            IdempotencyKey = idempotencyKey!, CreatedAt = now, UpdatedAt = now
         };
         db.Payouts.Add(payout);
         try { await db.SaveChangesAsync(); }
@@ -106,9 +105,8 @@ public class PayoutService(PayOpsDbContext db, MockGateway gateway, IBackgroundJ
             .SetProperty(p => p.ErrorCode, error)
             .SetProperty(p => p.UpdatedAt, DateTime.UtcNow));
 
-    private Task<Payout?> Find(int merchantId, string key) =>
+    private Task<Payout?> Find(int merchantId, string? key) =>
         db.Payouts.AsNoTracking().FirstOrDefaultAsync(p => p.MerchantId == merchantId && p.IdempotencyKey == key);
 
-    private static Payout SameRequestOrConflict(Payout p, decimal amount) =>
-        p.Amount == amount ? p : throw new AppException(409, "Idempotency-Key was already used with a different request.");
+    private static Result<Payout> SameRequestOrConflict(Payout p, decimal amount) => p.Amount == amount ? p : Guard.KeyReused;
 }

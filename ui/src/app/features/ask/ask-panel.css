@@ -1,0 +1,31 @@
+.sheet {
+  background: var(--voucher); border: 1px solid var(--rule); border-top: 5px solid var(--ink);
+  border-radius: 4px 4px 10px 10px; padding: 1.5rem clamp(1rem, 3vw, 2rem) 2rem;
+}
+.examples { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.chip {
+  font-size: var(--step--1); font-weight: 400; text-align: left;
+  padding: .4rem .8rem; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper);
+}
+.chip[aria-pressed="true"] { border-color: var(--ink); background: #fff; font-weight: 500; }
+textarea { width: 100%; resize: vertical; min-height: 5.5rem; }
+.actions { display: flex; align-items: center; gap: 1rem; margin-top: .75rem; flex-wrap: wrap; }
+
+.result { margin-top: 1.75rem; padding-top: .5rem; border-top: 1px solid var(--rule); }
+.result .waiting { margin: 1rem 0; }
+
+/* The trace is a real sequence: the order the model called its tools. */
+.trace { list-style: none; counter-reset: step; padding: 0; margin: 0; }
+.trace li {
+  counter-increment: step; position: relative; padding: .45rem 0 .45rem 2.4rem; border-left: 2px solid var(--rule); margin-left: .8rem;
+}
+.trace li::before {
+  content: counter(step); position: absolute; left: -.85rem; top: .4rem; width: 1.6rem; height: 1.6rem; border-radius: 50%;
+  display: grid; place-items: center; background: var(--ink); color: var(--voucher); font-size: var(--step--1); font-weight: 700;
+}
+.trace li:last-child { border-left-color: transparent; }
+.tool { font-weight: 700; margin-right: .35rem; }
+
+.sources { display: flex; flex-wrap: wrap; gap: .4rem; }
+.source { padding: .15rem .55rem; border: 1px dashed var(--ink-soft); border-radius: 4px; font-size: var(--step--1); }
+.cost { margin-top: 1.25rem; }

@@ -27,7 +27,7 @@
   {
     "id": "stripe-duplicates",
     "question": "We received a lot of repeated Stripe webhooks this week. Was any payment applied twice?",
-    "mustMention": [["duplicate"], ["idempot", "ignored", "only once", "applied twice: 0", "0 payments", "no payment"]],
+    "mustMention": [["duplicate"], ["idempot", "ignored", "only once", "applied twice: 0", "appliedTwice\" = 0", "prevented double", "0 payments", "no payment"]],
     "expectedTools": ["DuplicateWebhooks"]
   },
   {

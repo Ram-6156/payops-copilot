@@ -1,0 +1,22 @@
+{
+    "/api":  {
+                 "target":  "http://localhost:5161",
+                 "secure":  false,
+                 "changeOrigin":  true
+             },
+    "/scalar":  {
+                    "target":  "http://localhost:5161",
+                    "secure":  false,
+                    "changeOrigin":  true
+                },
+    "/openapi":  {
+                     "target":  "http://localhost:5161",
+                     "secure":  false,
+                     "changeOrigin":  true
+                 },
+    "/hangfire":  {
+                      "target":  "http://localhost:5161",
+                      "secure":  false,
+                      "changeOrigin":  true
+                  }
+}

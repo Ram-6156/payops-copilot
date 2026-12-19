@@ -11,11 +11,10 @@ namespace PayOps.Infrastructure.Payments;
 /// </summary>
 public class PaymentService(PayOpsDbContext db, MockGateway gateway, IBackgroundJobClient jobs)
 {
-    public async Task<Transaction> CreateAsync(int merchantId, decimal amount, Provider provider, string idempotencyKey)
+    public async Task<Result<Transaction>> CreateAsync(int merchantId, decimal amount, Provider provider, string? idempotencyKey)
     {
-        Guard.Amount(amount);
-        Guard.IdempotencyKey(idempotencyKey);
-        if (!await db.Merchants.AnyAsync(m => m.Id == merchantId)) throw new AppException(404, "Merchant not found.");
+        if (Guard.Check(amount, idempotencyKey) is { } invalid) return invalid;
+        if (!await db.Merchants.AnyAsync(m => m.Id == merchantId)) return new ServiceError(404, "Merchant not found.");
 
         var existing = await Find(merchantId, idempotencyKey);
         if (existing is not null) return SameRequestOrConflict(existing, amount, provider);
@@ -25,7 +24,7 @@ public class PaymentService(PayOpsDbContext db, MockGateway gateway, IBackground
         {
             Id = Guid.CreateVersion7(), MerchantId = merchantId, Amount = amount, Provider = provider,
             Status = TransactionStatus.Pending, GatewayReference = gateway.NewReference(provider),
-            IdempotencyKey = idempotencyKey, CreatedAt = now, UpdatedAt = now
+            IdempotencyKey = idempotencyKey!, CreatedAt = now, UpdatedAt = now
         };
         db.Transactions.Add(txn);
         try { await db.SaveChangesAsync(); }
@@ -43,10 +42,9 @@ public class PaymentService(PayOpsDbContext db, MockGateway gateway, IBackground
         return txn;
     }
 
-    private Task<Transaction?> Find(int merchantId, string key) =>
+    private Task<Transaction?> Find(int merchantId, string? key) =>
         db.Transactions.AsNoTracking().FirstOrDefaultAsync(t => t.MerchantId == merchantId && t.IdempotencyKey == key);
 
-    private static Transaction SameRequestOrConflict(Transaction t, decimal amount, Provider provider) =>
-        t.Amount == amount && t.Provider == provider ? t
-        : throw new AppException(409, "Idempotency-Key was already used with a different request.");
+    private static Result<Transaction> SameRequestOrConflict(Transaction t, decimal amount, Provider provider) =>
+        t.Amount == amount && t.Provider == provider ? t : Guard.KeyReused;
 }

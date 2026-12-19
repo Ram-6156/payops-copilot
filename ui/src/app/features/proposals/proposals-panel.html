@@ -1,0 +1,56 @@
+<section aria-labelledby="approval-title">
+  <h2 id="approval-title">Waiting for your approval</h2>
+  <p class="hint">The copilot can only suggest. Nothing runs until you approve, and each approval runs once.</p>
+
+  <div class="row">
+    <label for="decidedBy">Deciding as</label>
+    <input id="decidedBy" maxlength="100" [value]="decidedBy()" (input)="decidedBy.set($any($event.target).value)" />
+    <button type="button" (click)="load()" [disabled]="busy()">Refresh</button>
+  </div>
+
+  @if (outcome(); as o) {
+    <div class="slip outcome" [class.ok]="o.tone === 'ok'" [class.fail]="o.tone === 'fail'" role="status" aria-live="polite">
+      @if (o.stamp) { <span [class]="'stamp fresh ' + stampClass(o.stamp)">{{ o.stamp }}</span> }
+      <p class="slip-title">{{ o.title }}</p>
+      <ul class="details">
+        @for (d of o.details; track $index) { <li>{{ d }}</li> }
+      </ul>
+    </div>
+  }
+  @if (message()) { <p class="waiting" role="status">{{ message() }}</p> }
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  @for (p of proposals(); track p.id) {
+    <article class="slip">
+      @if (summaries()[p.targetId]; as s) {
+        <p class="slip-title">{{ s.title }}</p>
+        <p class="failure">{{ s.detail }}</p>
+      } @else {
+        <p class="slip-title">{{ actionName(p.actionType) }}</p>
+        <p class="failure">Could not load the merchant and amount. Refresh before you decide.</p>
+      }
+      <p class="reason">{{ p.reason }}</p>
+      <p class="meta">Payout <code>{{ p.targetId }}</code></p>
+      <p class="meta">Proposed {{ p.createdAt | date: 'd MMM, h:mm a' }}</p>
+      <div class="decide">
+        <button type="button" class="primary" (click)="decide(p, 'approve')" [disabled]="busy()">Approve</button>
+        <button type="button" (click)="decide(p, 'reject')" [disabled]="busy()">Reject</button>
+      </div>
+    </article>
+  } @empty {
+    <p class="empty">Nothing is waiting. Ask the copilot to "Retry the failed payouts that timed out in the last 30 days."</p>
+  }
+
+  @if (decisions().length) {
+    <h3>Recent decisions</h3>
+    <ul class="decisions">
+      @for (d of decisions(); track d.id) {
+        <li>
+          <span [class]="'stamp ' + stampClass(d.status) + (d.id === lastDecided() ? ' fresh' : '')">{{ d.status }}</span>
+          <span>Payout <code>{{ d.targetId.slice(0, 8) }}</code></span>
+          <span class="meta">by {{ d.decidedBy }}, {{ d.decidedAt | date: 'd MMM, h:mm a' }}</span>
+        </li>
+      }
+    </ul>
+  }
+</section>

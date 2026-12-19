@@ -34,20 +34,32 @@ public sealed class PaymentFlowTests : IDisposable
     [Fact]
     public async Task Same_idempotency_key_returns_same_payment_and_different_body_conflicts()
     {
-        var first = await Payments().CreateAsync(1, 500, Provider.Razorpay, "key-1");
-        var again = await Payments().CreateAsync(1, 500, Provider.Razorpay, "key-1");
+        var first = (await Payments().CreateAsync(1, 500, Provider.Razorpay, "key-1")).Value!;
+        var again = (await Payments().CreateAsync(1, 500, Provider.Razorpay, "key-1")).Value!;
 
         Assert.Equal(first.Id, again.Id);
         Assert.Equal(1, await _db.Transactions.CountAsync());
         Assert.Single(_jobs.Created); // the callback is scheduled once, not per retry
-        var ex = await Assert.ThrowsAsync<AppException>(() => Payments().CreateAsync(1, 999, Provider.Razorpay, "key-1"));
-        Assert.Equal(409, ex.StatusCode);
+        var conflict = await Payments().CreateAsync(1, 999, Provider.Razorpay, "key-1");
+        Assert.Equal(409, conflict.Error?.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(0, "k", 400)]          // amount out of range
+    [InlineData(10.555, "k", 400)]     // more than 2 decimals
+    [InlineData(10, null, 400)]        // missing Idempotency-Key
+    public async Task Invalid_input_is_returned_as_an_error_not_thrown(decimal amount, string? key, int status)
+    {
+        var result = await Payments().CreateAsync(1, amount, Provider.Razorpay, key);
+        Assert.Null(result.Value);
+        Assert.Equal(status, result.Error?.StatusCode);
+        Assert.Equal(404, (await Payments().CreateAsync(999, 10, Provider.Razorpay, "k")).Error?.StatusCode);
     }
 
     [Fact]
     public async Task Callback_needs_valid_signature_and_is_applied_once()
     {
-        var txn = await Payments().CreateAsync(1, 500, Provider.Stripe, "key-2");
+        var txn = (await Payments().CreateAsync(1, 500, Provider.Stripe, "key-2")).Value!;
         var payload = new CallbackPayload(CallbackPayload.Captured, txn.GatewayReference, null).ToJson();
         var processor = new CallbackProcessor(_db, _options);
 
@@ -67,7 +79,7 @@ public sealed class PaymentFlowTests : IDisposable
     public async Task Payout_to_invalid_ifsc_fails_and_returns_the_money()
     {
         var svc = new PayoutService(_db, new MockGateway(new Random(1)), _jobs);
-        var payout = await svc.CreateAsync(2, 2_500, "payout-1");
+        var payout = (await svc.CreateAsync(2, 2_500, "payout-1")).Value!;
 
         await svc.ProcessAsync(payout.Id);
         await svc.ProcessAsync(payout.Id); // a second Hangfire run must be a no-op
@@ -82,17 +94,16 @@ public sealed class PaymentFlowTests : IDisposable
     [Fact]
     public async Task Refund_cannot_exceed_payment_and_fails_on_low_balance()
     {
-        var txn = await Payments().CreateAsync(1, 15_000, Provider.Razorpay, "key-3");
+        var txn = (await Payments().CreateAsync(1, 15_000, Provider.Razorpay, "key-3")).Value!;
         await _db.Transactions.Where(t => t.Id == txn.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TransactionStatus.Succeeded));
         var svc = new RefundService(_db);
 
-        var tooMuch = await Assert.ThrowsAsync<AppException>(() => svc.CreateAsync(txn.Id, 15_001, "r-1"));
-        Assert.Equal(422, tooMuch.StatusCode);
+        Assert.Equal(422, (await svc.CreateAsync(txn.Id, 15_001, "r-1")).Error?.StatusCode);
 
-        var refund = await svc.CreateAsync(txn.Id, 12_000, "r-2"); // balance is only 10,000
+        var refund = (await svc.CreateAsync(txn.Id, 12_000, "r-2")).Value!; // balance is only 10,000
         Assert.Equal(RefundStatus.Failed, refund.Status);
         Assert.Equal(ErrorCodes.InsufficientBalance, refund.ErrorCode);
-        Assert.Equal(RefundStatus.Processed, (await svc.CreateAsync(txn.Id, 4_000, "r-3")).Status);
+        Assert.Equal(RefundStatus.Processed, (await svc.CreateAsync(txn.Id, 4_000, "r-3")).Value!.Status);
         Assert.Equal(6_000, (await _db.Merchants.AsNoTracking().SingleAsync(m => m.Id == 1)).Balance);
     }
 

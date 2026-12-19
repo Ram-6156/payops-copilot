@@ -1,0 +1,47 @@
+<section aria-labelledby="triage-title">
+  <h2 id="triage-title">Triage reports</h2>
+  <p class="hint">Every hour, code scans for failure spikes, stuck payments and failing payouts. The model only writes the summary.</p>
+
+  <div class="row">
+    <label for="window">Look back</label>
+    <select id="window" [value]="hoursBack()" (change)="hoursBack.set(+$any($event.target).value)">
+      <option value="1">1 hour</option>
+      <option value="24">24 hours</option>
+      <option value="96">4 days</option>
+      <option value="168">7 days</option>
+    </select>
+    <button type="button" class="primary" (click)="runNow()" [disabled]="busy()">
+      {{ busy() ? 'Running triage…' : 'Run triage now' }}
+    </button>
+  </div>
+
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  @for (item of items(); track $index) {
+    @if (item.kind === 'clear') {
+      <p class="clear">
+        <span class="stamp approved">All clear</span>
+        {{ item.count === 1 ? 'The check' : item.count + ' checks in a row' }} found nothing,
+        {{ item.from | date: 'd MMM, h:mm a' }} to {{ item.to | date: 'h:mm a' }}
+      </p>
+    } @else {
+      <article class="report">
+        <header>
+          <p class="title">{{ item.report.findingCount }} {{ item.report.findingCount === 1 ? 'problem' : 'problems' }} found</p>
+          <p class="meta">{{ item.report.windowStart | date: 'd MMM, h:mm a' }} to {{ item.report.windowEnd | date: 'd MMM, h:mm a' }}</p>
+        </header>
+        <ul class="findings">
+          @for (f of findings(item.report); track $index) {
+            <li><strong>{{ f.subject }}</strong>@if (f.detail) { <span>{{ f.detail }}</span> }</li>
+          }
+        </ul>
+        <details>
+          <summary>What the model made of it</summary>
+          <p class="answer">{{ item.report.summary }}</p>
+        </details>
+      </article>
+    }
+  } @empty {
+    <p class="empty">No reports yet. Choose 4 days and run triage to see the seeded incidents.</p>
+  }
+</section>

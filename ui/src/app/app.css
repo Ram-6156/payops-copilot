@@ -1,0 +1,16 @@
+header {
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem 2rem; flex-wrap: wrap;
+  padding: 1.5rem clamp(1rem, 4vw, 3rem) 1.25rem; background: var(--ink); color: var(--voucher);
+}
+h1 { margin: 0; font-size: var(--step-3); line-height: 1.1; font-weight: 700; letter-spacing: -.02em; }
+.brand p { margin: .35rem 0 0; max-width: 60ch; color: #c4d0dd; font-size: var(--step--1); }
+nav { display: flex; gap: 1.25rem; }
+nav a { color: var(--voucher); font-weight: 500; text-decoration-color: rgba(251, 252, 250, .4); text-underline-offset: .25em; }
+nav a:hover { text-decoration-color: currentColor; }
+
+main {
+  display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 2rem;
+  max-width: 1440px; margin: 0 auto; padding: 1.75rem clamp(1rem, 4vw, 3rem) 3rem;
+}
+.side { display: grid; gap: 2.25rem; align-content: start; }
+@media (max-width: 1000px) { main { grid-template-columns: minmax(0, 1fr); } }

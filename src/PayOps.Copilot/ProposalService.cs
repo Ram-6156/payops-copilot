@@ -16,9 +16,12 @@ public class ProposalService(PayOpsDbContext db, PayoutService payouts)
             .Where(p => status == null || p.Status == status)
             .OrderByDescending(p => p.CreatedAt).Take(100).ToListAsync();
 
-    public async Task<ProposalDecision> ApproveAsync(Guid id, string decidedBy)
+    public async Task<Result<ProposalDecision>> ApproveAsync(Guid id, string? decidedBy)
     {
-        var proposal = await Decide(id, ProposalStatus.Approved, decidedBy);
+        var decided = await Decide(id, ProposalStatus.Approved, decidedBy);
+        if (decided.Error is { } error) return error;
+
+        var proposal = decided.Value!;
         var executed = proposal.ActionType switch
         {
             ProposalActions.RetryPayout => await payouts.RequeueAsync(proposal.TargetId),
@@ -28,13 +31,17 @@ public class ProposalService(PayOpsDbContext db, PayoutService payouts)
             executed ? "Payout queued for retry." : "Approved, but the payout is no longer Failed, so nothing was retried.");
     }
 
-    public async Task<ProposalDecision> RejectAsync(Guid id, string decidedBy) =>
-        new(await Decide(id, ProposalStatus.Rejected, decidedBy), false, "Rejected.");
+    public async Task<Result<ProposalDecision>> RejectAsync(Guid id, string? decidedBy)
+    {
+        var decided = await Decide(id, ProposalStatus.Rejected, decidedBy);
+        if (decided.Error is { } error) return error;
+        return new ProposalDecision(decided.Value!, false, "Rejected.");
+    }
 
-    private async Task<ActionProposal> Decide(Guid id, ProposalStatus status, string decidedBy)
+    private async Task<Result<ActionProposal>> Decide(Guid id, ProposalStatus status, string? decidedBy)
     {
         if (string.IsNullOrWhiteSpace(decidedBy) || decidedBy.Length > 100)
-            throw new AppException(400, "decidedBy is required (max 100 chars).");
+            return new ServiceError(400, "decidedBy is required (max 100 chars).");
 
         // Conditional update: two people clicking approve at once cannot both win.
         var changed = await db.ActionProposals
@@ -44,9 +51,9 @@ public class ProposalService(PayOpsDbContext db, PayoutService payouts)
                 .SetProperty(p => p.DecidedBy, decidedBy)
                 .SetProperty(p => p.DecidedAt, DateTime.UtcNow));
 
-        var proposal = await db.ActionProposals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id)
-                       ?? throw new AppException(404, "Proposal not found.");
-        if (changed == 0) throw new AppException(409, $"Proposal was already {proposal.Status}.");
+        var proposal = await db.ActionProposals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+        if (proposal is null) return new ServiceError(404, "Proposal not found.");
+        if (changed == 0) return new ServiceError(409, $"Proposal was already {proposal.Status}.");
         return proposal;
     }
 }

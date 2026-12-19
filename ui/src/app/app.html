@@ -1,0 +1,18 @@
+<header>
+  <div class="brand">
+    <h1>Payment Operations Copilot</h1>
+    <p>PayOps for short. Ask about payment incidents, approve the fixes it suggests, and read the hourly triage. Demo data only.</p>
+  </div>
+  <nav aria-label="Developer tools">
+    <!-- Same-origin paths: the dev proxy forwards them to the API, like /api. -->
+    <a href="/scalar" target="_blank" rel="noopener">API reference</a>
+    <a href="/hangfire" target="_blank" rel="noopener">Background jobs</a>
+  </nav>
+</header>
+<main>
+  <app-ask-panel (proposed)="proposals.load()" />
+  <div class="side">
+    <app-proposals-panel #proposals />
+    <app-triage-panel />
+  </div>
+</main>
